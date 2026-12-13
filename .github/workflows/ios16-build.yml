@@ -59,3 +59,123 @@ jobs:
           path: PlanetPort-iOS16.ipa
           if-no-files-found: error
           retention-days: 7
+
+name: Build Planet Port iOS 16 IPA
+
+on:
+  push:
+    branches:
+      - planet-port-ios--ios16
+    paths:
+      - .github/workflows/ios16-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout iOS 16 source
+        uses: actions/checkout@v4
+        with:
+          repository: planet-port/planet-port-ios
+          ref: planet-port-ios--ios16
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Fix iOS 16 Swift source compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 先创建 BuildInfo.swift，让 XcodeGen 能将它加入工程。
+          mkdir -p PlanetPort/Generated
+          cat > PlanetPort/Generated/BuildInfo.swift <<'EOF'
+          enum BuildInfo {
+              static let time = "Cloud Build"
+              static let hash = "unknown"
+              static let dirty = false
+          }
+          EOF
+
+          python3 <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              count = s.count(old)
+              if count != 1:
+                  raise SystemExit(
+                      f"{path}: expected 1 match, found {count}; stop safely"
+                  )
+              p.write_text(s.replace(old, new, 1))
+              print(f"Patched: {path}")
+
+          moon = "PlanetPort/Views/MoonView.swift"
+          replace_once(
+              moon,
+              '    private var hex16Valid: (String) -> Bool = { $0.count == 16 && $0.allSatisfy { $0.isHexDigit } }',
+              '    private func isHex16Valid(_ value: String) -> Bool {\n'
+              '        value.count == 16 && value.allSatisfy { $0.isHexDigit }\n'
+              '    }'
+          )
+          replace_once(
+              moon,
+              '!hex16Valid(worldIdText) || !hex16Valid(seedText)',
+              '!isHex16Valid(worldIdText) || !isHex16Valid(seedText)'
+          )
+
+          prefs = "PlanetPort/Views/PrefsView.swift"
+          replace_once(
+              prefs,
+              '1 - min(max(g.location.y / h, 0), 1)',
+              '1.0 - Double(min(max(g.location.y / h, 0.0), 1.0))'
+          )
+          replace_once(
+              prefs,
+              'min(max(g.location.x / w, 0), 1) * 360',
+              'Double(min(max(g.location.x / w, 0.0), 1.0)) * 360.0'
+          )
+          PY
+
+      - name: Prepare ZeroTier core and Xcode project
+        run: ./scripts/bootstrap.sh
+
+      - name: Build unsigned iOS app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -scheme PlanetPort \
+            -configuration Release \
+            -project PlanetPort.xcodeproj \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/PlanetPort.app"
+
+          test -d "$APP"
+          test -d "$APP/PlugIns/PlanetPortTunnel.appex"
+
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r PlanetPort-iOS16.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlanetPort-iOS16-IPA
+          path: PlanetPort-iOS16.ipa
+          if-no-files-found: error
+          retention-days: 7
