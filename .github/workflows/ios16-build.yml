@@ -51,23 +51,8 @@ jobs:
               "    }"
           )
 
-          patch(
-              "PlanetPort/Views/PrefsView.swift",
-              "                      min(max(g.location.x / w, 0), 1),",
-              "                      Double(min(max(g.location.x / w, 0), 1)),"
-          )
 
-          patch(
-              "PlanetPort/Views/PrefsView.swift",
-              "                      1 - min(max(g.location.y / h, 0), 1))",
-              "                      1.0 - Double(min(max(g.location.y / h, 0), 1)))"
-          )
 
-          patch(
-              "PlanetPort/Views/PrefsView.swift",
-              "                apply(min(max(g.location.x / w, 0), 1) * 360, hsl.s, hsl.l)",
-              "                apply(Double(min(max(g.location.x / w, 0), 1)) * 360.0, hsl.s, hsl.l)"
-          )
           PY
 
           mkdir -p PlanetPort/Generated
