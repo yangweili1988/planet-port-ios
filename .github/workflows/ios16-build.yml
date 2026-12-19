@@ -20,7 +20,7 @@ jobs:
       - name: Checkout iOS 16 source
         uses: actions/checkout@v4
         with:
-          repository: planet-port/planet-port-ios
+          repository: yangweili1988/planet-port-ios
           ref: planet-port-ios--ios16
 
       - name: Install XcodeGen
